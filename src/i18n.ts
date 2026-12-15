@@ -70,7 +70,7 @@ const ZH_CN: Record<string, string> = {
   "Highlight current line only in focused note": "仅在聚焦笔记中高亮当前行",
   "Highlight current line only in writing focus mode":
     "仅在专注写作模式下高亮当前行",
-  "Highlight list parents": "高亮列表父项",
+  "Highlight list parents": "高亮列表上代项",
   "Highlights the line that the cursor is currently on": "高亮光标所在的行",
   "How soon lines shall be faded out": "行开始淡出的速度",
   "How to dim paragraphs / sentences in notes / editors that your cursor is not on (e.g. if you have multiple notes open in split panes)":
@@ -94,7 +94,7 @@ const ZH_CN: Record<string, string> = {
   "If this is enabled, paragraphs / sentences are not dimmed while selecting text":
     "启用后，选择文本时不会淡化段落/句子",
   "If this is enabled, the parent items of the active list item are not dimmed":
-    "启用后，当前列表项的父项不会被淡化",
+    "启用后，当前列表项的上代项不会被淡化",
   "Intensity of the fade lines gradient": "淡化行渐变强度",
   "Keep lines above and below": "保持当前行上下行数",
   "Limit line width": "限制行宽",
