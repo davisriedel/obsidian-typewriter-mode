@@ -16,7 +16,7 @@ test-vault
 .DS_Store
 
 # Claude
-.claude
+.claude/settings.local.json
 
 # rumdl
 .rumdl_cache
