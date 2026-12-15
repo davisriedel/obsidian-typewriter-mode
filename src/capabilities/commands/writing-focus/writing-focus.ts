@@ -10,7 +10,8 @@ export class WritingFocus {
     this.tm = tm;
   }
 
-  private focusModeActive = false;
+  /** The view writing focus was enabled in. Its window may be a pop-out (#113). */
+  private focusedView: ItemView | null = null;
 
   private readonly maximizedClass = "ptm-maximized";
   private readonly focusModeClass = "ptm-focus-mode";
@@ -44,13 +45,18 @@ export class WritingFocus {
     vignetteEl.classList.remove(this.vignetteElClass);
   }
 
+  /** The native window of the view, which is not the main window for pop-outs. */
+  private getNativeWindow(view: ItemView) {
+    return view.containerEl.win.electron.remote.getCurrentWindow();
+  }
+
   private startFullscreen(view: ItemView) {
     // Native electron fullscreen is not supported on mobile
     if (Platform.isMobile) {
       return;
     }
 
-    const currentWindow = window.electron.remote.getCurrentWindow();
+    const currentWindow = this.getNativeWindow(view);
     this.prevWasFullscreen = currentWindow.isFullScreen();
     currentWindow.setFullScreen(true);
 
@@ -62,7 +68,7 @@ export class WritingFocus {
     currentWindow.on("leave-full-screen", onLeaveFullScreen);
   }
 
-  private exitFullscreen() {
+  private exitFullscreen(view: ItemView) {
     // Native electron fullscreen is not supported on mobile
     if (Platform.isMobile) {
       return;
@@ -73,12 +79,11 @@ export class WritingFocus {
       return;
     }
 
-    const currentWindow = window.electron.remote.getCurrentWindow();
-    currentWindow.setFullScreen(false);
+    this.getNativeWindow(view).setFullScreen(false);
   }
 
   private onExitFullscreenWritingFocus(view: ItemView) {
-    if (this.focusModeActive) {
+    if (this.focusedView === view) {
       this.disableFocusModeForView(view);
     }
   }
@@ -103,46 +108,43 @@ export class WritingFocus {
     }
   }
 
-  private removeExtraneousClasses() {
-    if (
-      this.tm.plugin.app.workspace.containerEl.hasClass(this.maximizedClass)
-    ) {
-      this.tm.plugin.app.workspace.containerEl.removeClass(this.maximizedClass);
-    }
-    if (activeDocument.body.classList.contains(this.focusModeClass)) {
-      activeDocument.body.classList.remove(this.focusModeClass);
+  /**
+   * The root split of the view's window (main window or pop-out), which the
+   * `.workspace-split.ptm-maximized` styles hide the other panes inside of.
+   * Null for views in the sidebars.
+   */
+  private getRootSplitEl(view: ItemView): HTMLElement | null {
+    return view.containerEl.closest<HTMLElement>(".workspace-split.mod-root");
+  }
+
+  private removeExtraneousClasses(view: ItemView) {
+    const { doc } = view.containerEl;
+    this.getRootSplitEl(view)?.removeClass(this.maximizedClass);
+    if (doc.body.classList.contains(this.focusModeClass)) {
+      doc.body.classList.remove(this.focusModeClass);
     }
   }
 
   private enableFocusModeForView(view: ItemView) {
-    this.focusModeActive = true;
+    this.focusedView = view;
+    const { doc } = view.containerEl;
 
-    if (!activeDocument.body.classList.contains(this.focusModeClass)) {
+    if (!doc.body.classList.contains(this.focusModeClass)) {
       this.storeSplitsValues();
     }
 
     this.collapseSplits();
 
-    this.tm.plugin.app.workspace.containerEl.toggleClass(
-      this.maximizedClass,
-      !this.tm.plugin.app.workspace.containerEl.hasClass(this.maximizedClass)
-    );
+    this.getRootSplitEl(view)?.addClass(this.maximizedClass);
+    doc.body.classList.add(this.focusModeClass);
 
-    activeDocument.body.classList.toggle(
-      this.focusModeClass,
-      !activeDocument.body.classList.contains(this.focusModeClass)
-    );
-
-    if (activeDocument.body.classList.contains(this.focusModeClass)) {
-      Array.from(
-        activeDocument.querySelectorAll(
-          `.${this.focusModeClass} .workspace-split`
-        )
-      ).forEach((node) => {
-        const theNode = node as HTMLElement;
-        const hasActiveKids = theNode.querySelector(".mod-active");
-        theNode.toggleClass("ptm-wf-split-hidden", !hasActiveKids);
-      });
+    for (const node of Array.from(
+      doc.querySelectorAll<HTMLElement>(
+        `.${this.focusModeClass} .workspace-split`
+      )
+    )) {
+      const hasActiveKids = node.querySelector(".mod-active");
+      node.toggleClass("ptm-wf-split-hidden", !hasActiveKids);
     }
 
     if (this.tm.settings.writingFocus.doesWritingFocusShowVignette) {
@@ -155,28 +157,23 @@ export class WritingFocus {
   }
 
   private disableFocusModeForView(view: ItemView) {
-    this.removeExtraneousClasses();
-
-    if (activeDocument.body.classList.contains(this.focusModeClass)) {
-      activeDocument.body.classList.remove(this.focusModeClass);
-    }
+    const { doc } = view.containerEl;
+    this.removeExtraneousClasses(view);
 
     this.restoreSplits();
 
-    Array.from(activeDocument.querySelectorAll(".workspace-split")).forEach(
-      (node) => {
-        (node as HTMLElement).removeClass("ptm-wf-split-hidden");
-      }
-    );
+    Array.from(doc.querySelectorAll(".workspace-split")).forEach((node) => {
+      (node as HTMLElement).removeClass("ptm-wf-split-hidden");
+    });
 
     if (this.tm.settings.writingFocus.doesWritingFocusShowVignette) {
       this.removeVignette(view);
     }
     if (this.tm.settings.writingFocus.isWritingFocusFullscreen) {
-      this.exitFullscreen();
+      this.exitFullscreen(view);
     }
 
-    this.focusModeActive = false;
+    this.focusedView = null;
   }
 
   enableFocusMode() {
@@ -188,7 +185,10 @@ export class WritingFocus {
   }
 
   disableFocusMode() {
-    const view = this.tm.plugin.app.workspace.getActiveViewOfType(ItemView);
+    // Disable it where it was enabled, even if another window is active now
+    const view =
+      this.focusedView ??
+      this.tm.plugin.app.workspace.getActiveViewOfType(ItemView);
     if (!view || view?.getViewType() === "empty") {
       return;
     }
@@ -196,7 +196,7 @@ export class WritingFocus {
   }
 
   toggleFocusMode() {
-    if (this.focusModeActive) {
+    if (this.focusedView) {
       this.disableFocusMode();
     } else {
       this.enableFocusMode();

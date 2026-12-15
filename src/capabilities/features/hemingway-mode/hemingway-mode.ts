@@ -1,3 +1,4 @@
+import { EveryWindowListener } from "@/capabilities/base/every-window-listener";
 import { FeatureToggle } from "@/capabilities/base/feature-toggle";
 import { t } from "@/i18n";
 
@@ -10,23 +11,43 @@ export default class HemingwayMode extends FeatureToggle {
 
   private statusBarItem: HTMLElement | null = null;
 
+  private readonly keyboardListener = new EveryWindowListener({
+    attach: (win) => {
+      const handler = (event: KeyboardEvent) =>
+        this.onKeydown(event, win.document);
+      win.document.addEventListener("keydown", handler, { capture: true });
+      return () =>
+        win.document.removeEventListener("keydown", handler, {
+          capture: true,
+        });
+    },
+    mainWindow: window,
+    workspace: this.tm.plugin.app.workspace,
+  });
+
   override load() {
     super.load();
     this.statusBarItem = this.tm.plugin.addStatusBarItem();
     this.statusBarItem.addClass("ptm-hemingway-mode-status");
     this.updateStatusBar();
     this.registerFocusModeObserver();
+    // Writing focus is per window, so the status bar depends on the active one
+    this.tm.plugin.registerEvent(
+      this.tm.plugin.app.workspace.on("active-leaf-change", () =>
+        this.updateStatusBar()
+      )
+    );
   }
 
   override enable() {
     super.enable();
-    this.registerKeyboardHandler();
+    this.keyboardListener.start();
     this.updateStatusBar();
   }
 
   override disable() {
     super.disable();
-    this.unregisterKeyboardHandler();
+    this.keyboardListener.stop();
     this.updateStatusBar();
   }
 
@@ -58,21 +79,29 @@ export default class HemingwayMode extends FeatureToggle {
   }
 
   private registerFocusModeObserver() {
-    const observer = new MutationObserver(() => {
-      this.updateStatusBar();
+    const focusModeObserver = new EveryWindowListener({
+      attach: (win) => {
+        const observer = new MutationObserver(() => {
+          this.updateStatusBar();
+        });
+        observer.observe(win.document.body, {
+          attributeFilter: ["class"],
+          attributes: true,
+        });
+        return () => observer.disconnect();
+      },
+      mainWindow: window,
+      workspace: this.tm.plugin.app.workspace,
     });
-    observer.observe(activeDocument.body, {
-      attributeFilter: ["class"],
-      attributes: true,
-    });
-    this.tm.plugin.register(() => observer.disconnect());
+    focusModeObserver.start();
+    this.tm.plugin.register(() => focusModeObserver.stop());
   }
 
   updateStatusBarText() {
     this.updateStatusBar();
   }
 
-  private readonly keyboardHandler = (event: KeyboardEvent) => {
+  private onKeydown(event: KeyboardEvent, doc: Document) {
     if (!this.getSettingValue()) {
       return;
     }
@@ -80,7 +109,7 @@ export default class HemingwayMode extends FeatureToggle {
     const onlyInFocusMode =
       this.tm.settings.hemingwayMode
         .isHemingwayModeOnlyInWritingFocusModeEnabled;
-    if (onlyInFocusMode && !activeDocument.body.hasClass("ptm-focus-mode")) {
+    if (onlyInFocusMode && !doc.body.hasClass("ptm-focus-mode")) {
       return;
     }
 
@@ -110,17 +139,5 @@ export default class HemingwayMode extends FeatureToggle {
       event.preventDefault();
       event.stopPropagation();
     }
-  };
-
-  private registerKeyboardHandler() {
-    activeDocument.addEventListener("keydown", this.keyboardHandler, {
-      capture: true,
-    });
-  }
-
-  private unregisterKeyboardHandler() {
-    activeDocument.removeEventListener("keydown", this.keyboardHandler, {
-      capture: true,
-    });
   }
 }

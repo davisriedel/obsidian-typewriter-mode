@@ -10,6 +10,8 @@
   .inline-title,
   .workspace-split.ptm-maximized .workspace-leaf:not(.mod-active),
   .workspace-split.ptm-maximized .workspace-leaf.mod-active ~ .workspace-split,
+  // Since tabs, leaves live in tab groups, so the other groups must go too
+  .workspace-split.ptm-maximized .workspace-tabs:not(.mod-active),
   .workspace-ribbon,
   .workspace-tab-header-container {
     display: none;

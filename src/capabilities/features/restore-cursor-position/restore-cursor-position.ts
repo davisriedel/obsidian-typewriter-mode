@@ -8,6 +8,7 @@ import {
   type TAbstractFile,
   type TFile,
 } from "obsidian";
+import { EveryWindowListener } from "@/capabilities/base/every-window-listener";
 import { FeatureToggle } from "@/capabilities/base/feature-toggle";
 import { DebouncedSave } from "./debounced-save";
 import {
@@ -44,6 +45,24 @@ export default class RestoreCursorPosition extends FeatureToggle {
     },
     save: () => this.saveState(),
     timers: window,
+  });
+  // Every window (including pop-outs) can be hidden on its own
+  private readonly visibilityListener = new EveryWindowListener({
+    attach: (win) => {
+      const onVisibilityChange = () => {
+        if (win.document.visibilityState === "hidden") {
+          this.debouncedSave.flush();
+        }
+      };
+      win.document.addEventListener("visibilitychange", onVisibilityChange);
+      return () =>
+        win.document.removeEventListener(
+          "visibilitychange",
+          onVisibilityChange
+        );
+    },
+    mainWindow: window,
+    workspace: this.tm.plugin.app.workspace,
   });
 
   readonly settingKey =
@@ -85,7 +104,7 @@ export default class RestoreCursorPosition extends FeatureToggle {
 
     // Mobile apps are suspended or killed without a "quit" event, so write
     // pending cursor positions as soon as the app is backgrounded (#127).
-    document.addEventListener("visibilitychange", this.onVisibilityChange);
+    this.visibilityListener.start();
   }
 
   override disable(): void {
@@ -94,7 +113,7 @@ export default class RestoreCursorPosition extends FeatureToggle {
     }
 
     this.isEnabled = false;
-    document.removeEventListener("visibilitychange", this.onVisibilityChange);
+    this.visibilityListener.stop();
     // Write pending positions instead of dropping them (e.g. on plugin unload)
     this.debouncedSave.flush();
 
@@ -195,12 +214,6 @@ export default class RestoreCursorPosition extends FeatureToggle {
 
     this.debouncedSave.schedule();
   }
-
-  private readonly onVisibilityChange = (): void => {
-    if (document.visibilityState === "hidden") {
-      this.debouncedSave.flush();
-    }
-  };
 
   private readonly onFileOpen = (file: TFile | null): void => {
     if (!file) {
