@@ -517,13 +517,25 @@ class TypewriterModeCM6Plugin {
 
     const editorDom = getEditorDom(this.view);
 
+    // Only pause while text is actually selected. A collapsed caret
+    // (e.g. a single click) must keep dimming active on the clicked paragraph.
+    const isSelectionEmpty = this.view.state.selection.main.empty;
+
     if (editorDom) {
       if (this.isInitialInteraction) {
         editorDom.classList.remove("ptm-first-open");
         this.isInitialInteraction = false;
       }
 
-      editorDom.classList.add("ptm-select");
+      if (isSelectionEmpty) {
+        editorDom.classList.remove("ptm-select");
+      } else {
+        editorDom.classList.add("ptm-select");
+      }
+    }
+
+    if (isSelectionEmpty) {
+      this.applyDecorations();
     }
 
     this.measureTypewriterPosition(
