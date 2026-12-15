@@ -9,6 +9,7 @@ import {
   type TFile,
 } from "obsidian";
 import { FeatureToggle } from "@/capabilities/base/feature-toggle";
+import { DebouncedSave } from "./debounced-save";
 import {
   getRestorableSelection,
   type SavedSelection,
@@ -36,7 +37,14 @@ export default class RestoreCursorPosition extends FeatureToggle {
   private fileOpenEvent: EventRef | null = null;
   private quitEvent: EventRef | null = null;
   private renameEvent: EventRef | null = null;
-  private saveTimer: number | null = null;
+  private readonly debouncedSave = new DebouncedSave({
+    delayMs: CURSOR_SAVE_DEBOUNCE_MS,
+    onError: (error) => {
+      console.error("Failed to save cursor state:", error);
+    },
+    save: () => this.saveState(),
+    timers: window,
+  });
 
   readonly settingKey =
     "restoreCursorPosition.isRestoreCursorPositionEnabled" as const;
@@ -74,6 +82,10 @@ export default class RestoreCursorPosition extends FeatureToggle {
     this.tm.plugin.registerEvent(this.renameEvent);
     this.tm.plugin.registerEvent(this.deleteEvent);
     this.tm.plugin.registerEvent(this.fileOpenEvent);
+
+    // Mobile apps are suspended or killed without a "quit" event, so write
+    // pending cursor positions as soon as the app is backgrounded (#127).
+    document.addEventListener("visibilitychange", this.onVisibilityChange);
   }
 
   override disable(): void {
@@ -82,10 +94,9 @@ export default class RestoreCursorPosition extends FeatureToggle {
     }
 
     this.isEnabled = false;
-    if (this.saveTimer !== null) {
-      window.clearTimeout(this.saveTimer);
-      this.saveTimer = null;
-    }
+    document.removeEventListener("visibilitychange", this.onVisibilityChange);
+    // Write pending positions instead of dropping them (e.g. on plugin unload)
+    this.debouncedSave.flush();
 
     if (this.quitEvent) {
       this.tm.plugin.app.workspace.offref(this.quitEvent);
@@ -182,16 +193,14 @@ export default class RestoreCursorPosition extends FeatureToggle {
       return;
     }
 
-    if (this.saveTimer !== null) {
-      window.clearTimeout(this.saveTimer);
-    }
-    this.saveTimer = window.setTimeout(() => {
-      this.saveTimer = null;
-      this.saveState().catch((error) => {
-        console.error("Failed to save cursor state:", error);
-      });
-    }, CURSOR_SAVE_DEBOUNCE_MS);
+    this.debouncedSave.schedule();
   }
+
+  private readonly onVisibilityChange = (): void => {
+    if (document.visibilityState === "hidden") {
+      this.debouncedSave.flush();
+    }
+  };
 
   private readonly onFileOpen = (file: TFile | null): void => {
     if (!file) {
