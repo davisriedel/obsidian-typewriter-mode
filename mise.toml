@@ -21,7 +21,7 @@ run = "rumdl check --fix ."
 
 [tasks.typecheck]
 description = "Type-check the project"
-run = "bun tsc --noEmit"
+run = "bun check"
 
 [tasks.test]
 description = "Run unit tests"
