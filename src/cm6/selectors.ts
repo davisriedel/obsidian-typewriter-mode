@@ -1,19 +1,18 @@
 import type { EditorView } from "@codemirror/view";
 
-export function getEditorDom(view: EditorView) {
-  return view.dom.ownerDocument.querySelector(
-    ".workspace-leaf.mod-active .cm-editor, .mod-inside-iframe .cm-editor"
-  ) as HTMLElement;
+// All lookups are scoped to the given view. Querying the whole document
+// (e.g. via `.workspace-leaf.mod-active`) would target whichever pane is
+// active, so in split layouts one editor's plugin instance would read and
+// write another editor's DOM (see #150).
+
+export function getEditorDom(view: EditorView): HTMLElement {
+  return view.dom;
 }
 
-export function getScrollDom(view: EditorView) {
-  return view.dom.ownerDocument.querySelector(
-    ".workspace-leaf.mod-active .cm-scroller, .mod-inside-iframe .cm-scroller"
-  ) as HTMLElement;
+export function getScrollDom(view: EditorView): HTMLElement {
+  return view.scrollDOM;
 }
 
-export function getSizerDom(view: EditorView) {
-  return view.dom.ownerDocument.querySelector(
-    ".workspace-leaf.mod-active .cm-sizer, .mod-inside-iframe .cm-sizer"
-  ) as HTMLElement;
+export function getSizerDom(view: EditorView): HTMLElement | null {
+  return view.scrollDOM.querySelector<HTMLElement>(".cm-sizer");
 }

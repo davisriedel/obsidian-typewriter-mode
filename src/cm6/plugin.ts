@@ -500,6 +500,13 @@ class TypewriterModeCM6Plugin {
         if (!measure) {
           return;
         }
+        // Padding is normally set after external events (reconfigure,
+        // resize). Re-apply it here so an editor whose padding was never
+        // set (e.g. a pane opened while another pane was active) recovers
+        // as soon as the user types, instead of staying stuck (#150).
+        if (this.tm.settings.typewriter.isTypewriterScrollEnabled) {
+          this.setPadding(view, measure.typewriterOffset);
+        }
         this.recenterAndMoveCurrentLine(view, measure);
         this.isRenderingAllowedUserEvent = false;
         this.handleCursorStateUpdate(view);
@@ -687,10 +694,14 @@ class TypewriterModeCM6Plugin {
       return;
     }
 
-    sizerDom.style.padding = this.tm.settings.typewriter
+    const padding = this.tm.settings.typewriter
       .isOnlyMaintainTypewriterOffsetWhenReachedEnabled
       ? `0 0 ${offset}px 0`
       : `${offset}px 0`;
+    // Avoid redundant style writes, as this also runs on every keystroke
+    if (sizerDom.style.padding !== padding) {
+      sizerDom.style.padding = padding;
+    }
   }
 
   private resetPadding(view: EditorView) {
