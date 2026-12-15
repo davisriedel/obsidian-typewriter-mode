@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_SETTINGS, type TypewriterModeSettings } from "./settings";
+import {
+  DEFAULT_SETTINGS,
+  type TypewriterModeSettings,
+} from "@/capabilities/settings";
 import SettingsPersistence, {
   mergeCursorPositions,
-} from "./settings-persistence";
+} from "@/capabilities/settings-persistence";
 
 function settingsWithVersion(version: string): TypewriterModeSettings {
   return {

@@ -3,7 +3,7 @@ import { Text } from "@codemirror/state";
 import {
   DEFAULT_SENTENCE_BOUNDARY_SETTINGS,
   getActiveSentenceBounds,
-} from "./highlight-sentence";
+} from "@/cm6/highlight-sentence";
 
 function getBounds(text: string, cursorText: string) {
   const line = Text.of([text]).line(1);

@@ -14,7 +14,8 @@
   "author": "Davis Riedel",
   "scripts": {
     "build": "bun ./scripts/build.ts",
-    "prepare": "lefthook install"
+    "prepare": "lefthook install",
+    "test": "bun test ./test"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",

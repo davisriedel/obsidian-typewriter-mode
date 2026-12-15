@@ -733,9 +733,7 @@ class TypewriterModeCM6Plugin {
       return;
     }
 
-    this.tm
-      .getRestoreCursorPositionFeature()
-      .setCursorState(view.state.selection.main);
+    this.tm.getRestoreCursorPositionFeature().setCursorState(view);
   }
 
   private restoreCursorPosition(view: EditorView) {
@@ -747,29 +745,7 @@ class TypewriterModeCM6Plugin {
       return;
     }
 
-    const rcp = this.tm.getRestoreCursorPositionFeature();
-
-    const fileName = this.tm.plugin.app.workspace.getActiveFile()?.path;
-
-    if (fileName) {
-      const st = rcp.state[fileName];
-      if (st) {
-        // Don't scroll when a link scrolls and highlights text
-        // i.e. if file is open by links like [link](note.md#header) and wikilinks
-        // See https://github.com/dy-sh/obsidian-remember-cursor-position issues #10, #32, #46, #51
-        const containsFlashingSpan =
-          this.tm.plugin.app.workspace.containerEl.querySelector(
-            "span.is-flashing"
-          );
-        console.debug("containsFlashingSpan", containsFlashingSpan);
-
-        if (!containsFlashingSpan) {
-          console.debug("Dispatch restoreCursorPosition", fileName, st);
-          // await this.delay(10)
-          view.dispatch({ selection: st });
-        }
-      }
-    }
+    this.tm.getRestoreCursorPositionFeature().restoreInto(view);
   }
 }
 

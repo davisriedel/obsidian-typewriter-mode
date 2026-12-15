@@ -51,6 +51,7 @@ src/
 └── styles/
     ├── editor/                    # Editor-specific SCSS
     └── ui/                        # UI component SCSS
+test/                              # Unit tests (bun test), mirroring src/ layout
 scripts/                           # Bun build/release scripts
 test-vault/                        # Local Obsidian vault for manual testing
 dist/                              # Compiled output (main.js, styles.css, manifest.json)

@@ -3,7 +3,7 @@
   "extends": ["ultracite/biome/core"],
   "files": {
     // SCSS is handled by stylelint; biome's property sorting reorders $variables below their usage
-    "includes": ["./src/**/*", "./scripts/**/*", "!**/*.scss"]
+    "includes": ["./src/**/*", "./scripts/**/*", "./test/**/*", "!**/*.scss"]
   },
   "javascript": {
     "globals": ["Bun", "activeDocument"]

@@ -23,9 +23,13 @@ run = "rumdl check --fix ."
 description = "Type-check the project"
 run = "bun tsc --noEmit"
 
+[tasks.test]
+description = "Run unit tests"
+run = "bun test ./test"
+
 [tasks.check]
 description = "Run all checks"
-depends = ["typecheck", "lint", "lint-styles", "lint-md"]
+depends = ["typecheck", "test", "lint", "lint-styles", "lint-md"]
 
 [tasks.build]
 description = "Build the plugin"

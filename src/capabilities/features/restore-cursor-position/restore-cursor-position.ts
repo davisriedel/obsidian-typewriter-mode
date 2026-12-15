@@ -1,11 +1,34 @@
 // ADAPTED FROM https://github.com/dy-sh/obsidian-remember-cursor-position/blob/master/main.ts
 
-import type { SelectionRange } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import type { EventRef, TAbstractFile, TFile } from "obsidian";
+import {
+  type EventRef,
+  editorInfoField,
+  MarkdownView,
+  type TAbstractFile,
+  type TFile,
+} from "obsidian";
 import { FeatureToggle } from "@/capabilities/base/feature-toggle";
+import {
+  getRestorableSelection,
+  type SavedSelection,
+  toSavedSelection,
+} from "./saved-selection";
 
 const CURSOR_SAVE_DEBOUNCE_MS = 1000;
+
+/**
+ * Returns the path of the file that is attached to the given editor view.
+ * This must be used instead of the workspace's active file, because an editor
+ * view is not necessarily the active one (other tabs, embeds, popovers).
+ */
+export function getFilePathOfView(view: EditorView): string | undefined {
+  return view.state.field(editorInfoField, false)?.file?.path;
+}
+
+function getEditorViewOfLeafView(view: MarkdownView): EditorView | undefined {
+  return (view.editor as unknown as { cm?: EditorView }).cm;
+}
 
 export default class RestoreCursorPosition extends FeatureToggle {
   private isEnabled = false;
@@ -20,14 +43,14 @@ export default class RestoreCursorPosition extends FeatureToggle {
   protected settingTitle = "Restore cursor position";
   protected settingDesc = "Restore the last cursor position when opening files";
 
-  get state(): Record<string, SelectionRange> {
+  get state(): Record<string, SavedSelection> {
     return this.tm.settings.restoreCursorPosition.cursorPositions as Record<
       string,
-      SelectionRange
+      SavedSelection
     >;
   }
 
-  set state(value: Record<string, SelectionRange>) {
+  set state(value: Record<string, SavedSelection>) {
     this.tm.settings.restoreCursorPosition.cursorPositions = value;
   }
 
@@ -106,14 +129,52 @@ export default class RestoreCursorPosition extends FeatureToggle {
     this.scheduleSave();
   };
 
-  setCursorState(st: SelectionRange) {
-    const fileName = this.tm.plugin.app.workspace.getActiveFile()?.path;
+  setCursorState(view: EditorView) {
+    const fileName = getFilePathOfView(view);
     if (!fileName) {
       return;
     }
+    const st = toSavedSelection(view.state.selection.main);
     this.state[fileName] = st;
     this.scheduleSave();
     console.debug("setCursorState", fileName, st);
+  }
+
+  /**
+   * Restores the saved selection of the file attached to the given editor view.
+   * If `expectedFilePath` is given, nothing is restored unless the view still
+   * shows that file (e.g. because the leaf switched files in the meantime).
+   */
+  restoreInto(view: EditorView, expectedFilePath?: string): void {
+    const filePath = getFilePathOfView(view);
+    if (!filePath) {
+      return;
+    }
+    if (expectedFilePath !== undefined && filePath !== expectedFilePath) {
+      return;
+    }
+
+    const selection = getRestorableSelection(
+      this.state[filePath],
+      view.state.doc.length
+    );
+    if (!selection) {
+      return;
+    }
+
+    // Don't scroll when a link scrolls and highlights text
+    // i.e. if file is open by links like [link](note.md#header) and wikilinks
+    // See https://github.com/dy-sh/obsidian-remember-cursor-position issues #10, #32, #46, #51
+    const containsFlashingSpan =
+      this.tm.plugin.app.workspace.containerEl.querySelector(
+        "span.is-flashing"
+      );
+    if (containsFlashingSpan) {
+      return;
+    }
+
+    console.debug("Restore cursor position", filePath, selection);
+    view.dispatch({ selection });
   }
 
   private scheduleSave(): void {
@@ -150,41 +211,18 @@ export default class RestoreCursorPosition extends FeatureToggle {
   };
 
   private restoreSavedPosition(filePath: string): void {
-    // Get all active markdown views
-    const leaves = this.tm.plugin.app.workspace.getLeavesOfType("markdown");
+    for (const leaf of this.tm.plugin.app.workspace.getLeavesOfType(
+      "markdown"
+    )) {
+      const { view } = leaf;
+      // Only restore into views that show the file that was just opened
+      if (!(view instanceof MarkdownView) || view.file?.path !== filePath) {
+        continue;
+      }
 
-    for (const leaf of leaves) {
-      const view = leaf.view;
-      if (view.getViewType() === "markdown") {
-        // Access the editor (CM6 EditorView)
-        const editor = (view as unknown as { editor?: { cm?: EditorView } })
-          .editor;
-        if (!editor?.cm) {
-          continue;
-        }
-
-        const cm = editor.cm;
-        const currentFile = this.tm.plugin.app.workspace.getActiveFile();
-
-        // Only restore if this view is showing the file we just opened
-        if (currentFile?.path === filePath) {
-          const savedState = this.state[filePath];
-
-          // Check for flashing span (link anchor highlighting)
-          const containsFlashingSpan =
-            this.tm.plugin.app.workspace.containerEl.querySelector(
-              "span.is-flashing"
-            );
-
-          if (!containsFlashingSpan && savedState) {
-            console.debug(
-              "Restore cursor position on file-open",
-              filePath,
-              savedState
-            );
-            cm.dispatch({ selection: savedState });
-          }
-        }
+      const cm = getEditorViewOfLeafView(view);
+      if (cm) {
+        this.restoreInto(cm, filePath);
       }
     }
   }
