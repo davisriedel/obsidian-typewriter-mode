@@ -15,6 +15,7 @@ const { values: args } = parseArgs({
   strict: true,
 });
 
-await build({ stripDebug: args.debug });
+// Only the debug build keeps console statements
+await build({ stripDebug: !args.debug });
 
 await setupTestVault("./dist", "obsidian-typewriter-mode", "./test-vault");

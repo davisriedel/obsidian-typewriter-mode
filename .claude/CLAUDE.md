@@ -4,7 +4,7 @@
 
 - **Plugin ID**: `typewriter-mode`
 - **Current version**: see `manifest.json`
-- **Minimum Obsidian**: v0.15.0 (no legacy editor support)
+- **Minimum Obsidian**: see `minAppVersion` in `manifest.json` (no legacy editor support)
 - **Author**: Davis Riedel
 
 ---
@@ -19,7 +19,7 @@
 | **Obsidian API** | Plugin framework |
 | **SCSS** (compiled via `grass`) | Styles |
 | **Biome / Ultracite** | Linting and formatting |
-| **Just** | Command runner |
+| **mise** | Tool versions and task runner (`mise.toml`) |
 | **Lefthook** | Git hooks |
 | **Stylelint** | SCSS linting |
 
@@ -33,17 +33,20 @@ Path alias: `@/*` → `./src/*`
 src/
 ├── main.ts                        # Plugin entry point (onload/onunload)
 ├── lib.ts                         # Core coordinator: features, commands, settings, CM6 extensions
+├── i18n.ts                        # Translations (strings live in texts/)
+├── texts/                         # Localized UI texts
 ├── capabilities/
 │   ├── base/                      # Abstract base classes (Feature, Command, ToggleCommand, …)
-│   ├── features/                  # 10 feature categories (typewriter, dimming, currentLine, …)
-│   ├── commands/                  # 8 commands (toggles, move typewriter up/down, writing focus)
+│   ├── features/                  # Feature categories (typewriter, dimming, currentLine, …); index.ts registers them
+│   ├── commands/                  # Commands (toggles, move typewriter up/down, writing focus); index.ts registers them
 │   ├── constants.ts               # Enums and shared constants
-│   └── settings.ts                # Settings schema, types, defaults, migration
+│   ├── settings.ts                # Settings schema, types, defaults, migration
+│   └── settings-persistence.ts    # Loading/saving settings
 ├── cm6/
 │   ├── plugin.ts                  # CM6 ViewPlugin: decorations, scroll/resize, cursor tracking
 │   ├── typewriter-offset-calculator.ts
 │   ├── highlight-sentence.ts
-│   ├── selectors.ts
+│   ├── selectors.ts               # DOM lookups, always scoped to the given EditorView
 │   └── per-window-props.ts
 ├── components/
 │   ├── settings-tab.ts            # Settings UI panel (features register their own controls)
@@ -52,8 +55,8 @@ src/
     ├── editor/                    # Editor-specific SCSS
     └── ui/                        # UI component SCSS
 test/                              # Unit tests (bun test), mirroring src/ layout
-scripts/                           # Bun build/release scripts
-test-vault/                        # Local Obsidian vault for manual testing
+scripts/                           # Bun build/release scripts (shared parts in the scripts/common submodule)
+test-vault/                        # Local Obsidian vault for manual testing (git-ignored)
 dist/                              # Compiled output (main.js, styles.css, manifest.json)
 ```
 
@@ -91,7 +94,8 @@ AbstractCommand → Command | EditorCommand | ToggleCommand
 
 **`TypewriterModeCM6Plugin`** (`cm6/plugin.ts`) is a `ViewPlugin` that:
 
-- Applies decorations for current-line highlighting and fading (not direct DOM manipulation)
+- Applies decorations for sentence dimming; positions the absolutely-positioned `.ptm-current-line` (and fade) elements inside the editor
+- Sets top/bottom padding on the editor's `.cm-sizer` so short documents can scroll to the typewriter offset
 - Calculates typewriter scroll offset
 - Tracks cursor position changes for restoration
 - Uses `ResizeObserver` for responsive updates
@@ -109,26 +113,40 @@ AbstractCommand → Command | EditorCommand | ToggleCommand
 
 ## Commands
 
-| Just task | Description |
+| mise task | Description |
 |-----------|-------------|
-| `just dev` | Build + set up test vault (main dev workflow) |
-| `just build` | Build plugin only |
-| `just debug` | Build with debug statements enabled |
-| `just typecheck` | TypeScript type check |
-| `just lint` | Biome lint & format |
-| `just stylelint` | SCSS linting |
-| `just markdownlint` | Markdown linting |
-| `just check` | All of the above |
-| `just release` | Run checks then release (creates tag + GitHub release) |
-| `just ci` | CI build (used in GitHub Actions) |
+| `mise run dev` | Build + copy into the test vault (main dev workflow; strips console statements) |
+| `mise run debug` | Same as `dev`, but keeps `console.debug` statements |
+| `mise run build` | Build plugin only |
+| `mise run build-lib` | Build the plugin as a library (`lib-dist/`) |
+| `mise run open-test-vault` | Open the test vault in Obsidian |
+| `mise run typecheck` | TypeScript type check (`bun check`) |
+| `mise run test` | Unit tests (`bun test ./test`) |
+| `mise run lint` | Biome lint & format |
+| `mise run lint-styles` | SCSS linting |
+| `mise run lint-md` | Markdown linting |
+| `mise run check` | All checks above (also run by the Lefthook pre-commit hook) |
+| `mise run release` | Run checks then release (creates tag + GitHub release) |
+| `mise run ci` | CI build (used in GitHub Actions) |
 
 Output artifacts: `dist/main.js`, `dist/styles.css`, `dist/manifest.json`
+
+### Testing in Obsidian
+
+The Obsidian CLI (`/Applications/Obsidian.app/Contents/MacOS/Obsidian <command>`) talks to the running app; target the test vault with `vault=test-vault`.
+
+- `plugin:reload id=typewriter-mode` after `mise run dev` to load a new build
+- `eval code=...` runs JS in the app; wrap multi-statement code in `(async () => { ...; return x; })()`
+- `dev:cdp method=Input.insertText params='{"text":"x"}'` types real input into the focused editor
+- `dev:screenshot path=...`, `dev:console`, `dev:errors` for inspection
+- Split-pane bugs often need a file opened into a pane that is **not** active (`leaf.openFile(file, {active: false})`); `createLeafBySplit` makes the new leaf active immediately
 
 ---
 
 ## Key Patterns
 
-- **Decorations over DOM**: CM6 decorations (`RangeSet`) for all visual effects — avoids direct DOM manipulation
+- **Decorations where possible**: CM6 decorations (`RangeSet`) for text styling; the current-line highlight and padding are the exceptions that touch the DOM
+- **View-scoped DOM access**: each editor (split pane) has its own plugin instance; only use the selectors in `cm6/selectors.ts`, never document-wide queries like `.workspace-leaf.mod-active`
 - **Per-window state**: CSS variables and body classes tracked per editor window
 - **Settings migration**: One-pass migration on load, version-gated for backward compatibility
 - **Self-registering features**: Each feature registers its own settings UI controls in `settings-tab.ts`
