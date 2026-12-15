@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.2-beta.1
+
+- Fix Hemingway mode, writing focus and cursor position saving in pop-out windows
+- Fix writing focus not maximizing the active pane
+- Fix typewriter scroll in inactive split panes
+- Fix cursor restoration applying selections to the wrong file
+- Fix "pause while selecting" triggering on clicks without a selection
+- Save pending cursor positions when the app is backgrounded (mobile)
+- Use a gender-neutral term for "parent" in the Simplified Chinese translation
+
 ## 1.6.1
 
 - Fix cursor position saving in popout windows
